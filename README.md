@@ -30,6 +30,9 @@ docker compose down -v   # stop and delete all data (re-runs role setup on next 
 If the first start fails (for example `gastroflow-back` is missing or the SQL is broken), the
 volume is already initialised without roles: run `docker compose down -v` before retrying.
 
+The `GF_*_PASSWORD` values are interpolated into connection URLs, so use letters and digits
+only (for example `openssl rand -hex 24`).
+
 Role passwords are applied only when the Postgres volume is created. After changing a
 `GF_*_PASSWORD` value in `.env`, reset with `docker compose down -v`.
 
@@ -49,6 +52,9 @@ docker compose --profile app up -d --wait --build
 ./scripts/smoke.sh --app      # also checks /health/ready and the migrate exit code
 ```
 
+Add `--build` to `up` after pulling or changing `gastroflow-back`; without it Compose reuses
+the existing image and runs old code. `smoke.sh --app` always builds.
+
 The API listens on http://127.0.0.1:3000 (readiness: `/health/ready`). The services run with
 `NODE_ENV=test` because `production` rejects the placeholder secrets and sets secure cookies
 (which break over plain http), and `development` needs a dev-only logging package that the
@@ -58,11 +64,7 @@ Seed the fictional development users (for example `mia@example.com`, password
 `gastroflow-dev-1`):
 
 ```sh
-set -a; . ./.env; set +a
-docker compose --profile app run --rm --no-deps \
-  -e NODE_ENV=development \
-  -e "DATABASE_PLATFORM_URL=postgres://gastroflow_platform:${GF_PLATFORM_PASSWORD}@postgres:5432/gastroflow" \
-  api node dist/platform/seed-cli.js
+docker compose --profile app run --rm --no-deps api node dist/platform/seed-cli.js
 ```
 
 Mail sent by the API (password reset, verification) arrives in the Mailpit UI.

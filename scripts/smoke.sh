@@ -26,7 +26,7 @@ if [ "$with_app" -eq 1 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
 fi
 
 if [ "$with_app" -eq 1 ]; then
-  docker compose --profile app up -d --wait || fail "docker compose up failed"
+  docker compose --profile app up -d --wait --build || fail "docker compose up failed"
 else
   docker compose up -d --wait || fail "docker compose up failed"
 fi
