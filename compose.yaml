@@ -1,0 +1,136 @@
+name: gastroflow
+
+x-back-build: &back-build
+  context: ../gastroflow-back
+  secrets:
+    - npm_token
+
+x-back-env: &back-env
+  # Not "production": it refuses the placeholder secrets and sets secure cookies, which break over
+  # local http. Not "development": that loads pino-pretty, a dev dependency absent from the image.
+  NODE_ENV: test
+  PORT: "3000"
+  DATABASE_URL: postgres://gastroflow_app:${GF_APP_PASSWORD:?set GF_APP_PASSWORD in .env}@postgres:5432/gastroflow
+  DATABASE_PLATFORM_URL: postgres://gastroflow_platform:${GF_PLATFORM_PASSWORD:?set GF_PLATFORM_PASSWORD in .env}@postgres:5432/gastroflow
+  REDIS_URL: redis://redis:6379
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+  TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?set TOTP_ENCRYPTION_KEY in .env}
+  SMTP_URL: smtp://mailpit:1025
+  MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+  WEB_APP_URL: ${WEB_APP_URL:?set WEB_APP_URL in .env}
+  CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS in .env}
+  TRUST_PROXY: "0"
+
+x-back: &back
+  build: *back-build
+  image: gastroflow-back:local
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: gastroflow
+      GF_MIGRATOR_PASSWORD: ${GF_MIGRATOR_PASSWORD:?set GF_MIGRATOR_PASSWORD in .env}
+      GF_APP_PASSWORD: ${GF_APP_PASSWORD:?set GF_APP_PASSWORD in .env}
+      GF_PLATFORM_PASSWORD: ${GF_PLATFORM_PASSWORD:?set GF_PLATFORM_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - type: bind
+        source: ../gastroflow-back/db/bootstrap
+        target: /bootstrap
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d gastroflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    <<: *back
+    profiles: [app]
+    restart: "no"
+    command: ["node", "dist/db/migrate.js"]
+    environment:
+      DATABASE_MIGRATOR_URL: postgres://gastroflow_migrator:${GF_MIGRATOR_PASSWORD:?set GF_MIGRATOR_PASSWORD in .env}@postgres:5432/gastroflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  api:
+    <<: *back
+    profiles: [app]
+    environment: *back-env
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+
+  worker:
+    <<: *back
+    profiles: [app]
+    command: ["node", "dist/worker.js"]
+    environment: *back-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+secrets:
+  npm_token:
+    environment: NODE_AUTH_TOKEN
+
+volumes:
+  pgdata:
+  redisdata:
