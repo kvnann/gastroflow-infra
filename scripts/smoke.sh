@@ -29,14 +29,17 @@ else
 fi
 
 roles=$(docker compose exec -T postgres psql -U postgres -d gastroflow -Atc \
-  "select string_agg(rolname, ',' order by rolname) from pg_roles where rolname like 'gastroflow_%'")
+  "select string_agg(rolname, ',' order by rolname) from pg_roles where rolname like 'gastroflow_%'") \
+  || fail "could not query postgres roles"
 [ "$roles" = "gastroflow_app,gastroflow_migrator,gastroflow_platform" ] || fail "roles missing: $roles"
 
-[ "$(docker compose exec -T redis redis-cli ping)" = "PONG" ] || fail "redis not responding"
+pong=$(docker compose exec -T redis redis-cli ping) || fail "could not query redis"
+[ "$pong" = "PONG" ] || fail "redis not responding"
 
 curl -fsS http://127.0.0.1:8025/ >/dev/null || fail "mailpit ui not reachable"
 
-urls=$(docker compose --profile app ps --format json | grep -o '"URL":"[^"]*"' || true)
+ps_json=$(docker compose --profile app ps --format json) || fail "could not list containers"
+urls=$(echo "$ps_json" | grep -o '"URL":"[^"]*"' || true)
 [ -n "$urls" ] || fail "no published ports found"
 if echo "$urls" | grep -v '"URL":"127.0.0.1"' >/dev/null; then
   fail "port bound to all interfaces: $(echo "$urls" | grep -v '"URL":"127.0.0.1"' | sort -u | tr '\n' ' ')"

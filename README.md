@@ -27,6 +27,9 @@ docker compose down      # stop, keep data
 docker compose down -v   # stop and delete all data (re-runs role setup on next start)
 ```
 
+If the first start fails (for example `gastroflow-back` is missing or the SQL is broken), the
+volume is already initialised without roles: run `docker compose down -v` before retrying.
+
 Role passwords are applied only when the Postgres volume is created. After changing a
 `GF_*_PASSWORD` value in `.env`, reset with `docker compose down -v`.
 
