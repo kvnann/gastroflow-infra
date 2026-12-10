@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Starts the stack and verifies it. Pass --app to also check the API (profile "app").
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+fail() {
+  echo "smoke: FAIL - $*" >&2
+  exit 1
+}
+
+with_app=0
+for arg in "$@"; do
+  case "$arg" in
+    --app) with_app=1 ;;
+    *) fail "unknown argument: $arg" ;;
+  esac
+done
+
+back_dir=../gastroflow-back
+[ -f "$back_dir/db/bootstrap/001_roles.sql" ] || fail "sibling repository gastroflow-back not found at $back_dir (clone it next to gastroflow-infra)"
+[ -f compose.yaml ] || fail "compose.yaml not found"
+[ -f .env ] || fail ".env not found (cp .env.example .env)"
+
+if [ "$with_app" -eq 1 ]; then
+  docker compose --profile app up -d --wait || fail "docker compose up failed"
+else
+  docker compose up -d --wait || fail "docker compose up failed"
+fi
+
+roles=$(docker compose exec -T postgres psql -U postgres -d gastroflow -Atc \
+  "select string_agg(rolname, ',' order by rolname) from pg_roles where rolname like 'gastroflow_%'")
+[ "$roles" = "gastroflow_app,gastroflow_migrator,gastroflow_platform" ] || fail "roles missing: $roles"
+
+[ "$(docker compose exec -T redis redis-cli ping)" = "PONG" ] || fail "redis not responding"
+
+curl -fsS http://127.0.0.1:8025/ >/dev/null || fail "mailpit ui not reachable"
+
+urls=$(docker compose --profile app ps --format json | grep -o '"URL":"[^"]*"' || true)
+[ -n "$urls" ] || fail "no published ports found"
+if echo "$urls" | grep -v '"URL":"127.0.0.1"' >/dev/null; then
+  fail "port bound to all interfaces: $(echo "$urls" | grep -v '"URL":"127.0.0.1"' | sort -u | tr '\n' ' ')"
+fi
+
+if [ "$with_app" -eq 1 ]; then
+  health=$(curl -fsS http://127.0.0.1:3000/health/ready) || fail "api /health/ready not reachable"
+  case "$health" in
+    *'"status":"ok"'*) ;;
+    *) fail "api /health/ready is not ok: $health" ;;
+  esac
+fi
+
+echo "smoke: OK"
