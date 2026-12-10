@@ -83,3 +83,9 @@ All ports are bound to `127.0.0.1` only.
 
 Database `gastroflow`, roles `gastroflow_migrator`, `gastroflow_app` and
 `gastroflow_platform`.
+
+## CI
+
+GitHub Actions scans the full history with gitleaks, validates the compose file (default and
+`app` profile) and runs shellcheck on the shell scripts. The smoke test is not part of CI: it
+needs the backend image and a package registry token.
