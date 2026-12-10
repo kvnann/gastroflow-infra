@@ -87,7 +87,6 @@ services:
     restart: "no"
     command: ["node", "dist/db/migrate.js"]
     environment:
-      NODE_ENV: test
       DATABASE_MIGRATOR_URL: postgres://gastroflow_migrator:${GF_MIGRATOR_PASSWORD:?set GF_MIGRATOR_PASSWORD in .env}@postgres:5432/gastroflow
     depends_on:
       postgres:
