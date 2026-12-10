@@ -7,6 +7,8 @@ apps run against it.
 ## Prerequisites
 
 - Docker with Compose v2
+- [lefthook](https://lefthook.dev) and [gitleaks](https://github.com/gitleaks/gitleaks) for the
+  local pre-commit secret scan
 - A checkout of `gastroflow-back` next to this repository (its `db/bootstrap/001_roles.sql`
   creates the database roles):
 
@@ -19,6 +21,7 @@ apps run against it.
 ## Usage
 
 ```sh
+lefthook install         # once per clone: enables the pre-commit gitleaks scan
 cp .env.example .env     # dummy local passwords; edit if you like
 docker compose up -d --wait
 ./scripts/smoke.sh       # starts the stack if needed and verifies it
@@ -30,11 +33,28 @@ docker compose down -v   # stop and delete all data (re-runs role setup on next 
 If the first start fails (for example `gastroflow-back` is missing or the SQL is broken), the
 volume is already initialised without roles: run `docker compose down -v` before retrying.
 
-The `GF_*_PASSWORD` values are interpolated into connection URLs, so use letters and digits
-only (for example `openssl rand -hex 24`).
+The `GF_*_PASSWORD` values are interpolated into connection URLs, so use letters, digits, `-`,
+`_` and `.` only (for example `openssl rand -hex 24`). The dummy values in `.env.example` match
+`gastroflow-back/.env.example`.
 
 Role passwords are applied only when the Postgres volume is created. After changing a
-`GF_*_PASSWORD` value in `.env`, reset with `docker compose down -v`.
+`GF_*_PASSWORD` value in `.env`, either reset with `docker compose down -v` (deletes all data) or
+re-apply the roles to the running database and keep the data:
+
+```sh
+docker compose exec -u postgres postgres /docker-entrypoint-initdb.d/01-roles.sh
+```
+
+## Run the backend on the host
+
+Start the stack without `--profile app` (the `api` service would also use port 3000), then follow
+the backend's own README with its `.env.example` copied to `.env`:
+
+```sh
+docker compose up -d --wait
+cd ../gastroflow-back
+pnpm db:migrate && pnpm db:seed && pnpm dev
+```
 
 ## Application profile (API, worker, migrations)
 
@@ -69,6 +89,11 @@ Seed the fictional development users (for example `mia@example.com`, password
 ```sh
 docker compose --profile app run --rm --no-deps api node dist/platform/seed-cli.js
 ```
+
+Physical devices cannot reach the API because every port is bound to loopback. The Android
+emulator uses `http://10.0.2.2:3000` and the iOS simulator `http://localhost:3000`. An Android
+phone on USB can use `adb reverse tcp:3000 tcp:3000`; a physical iPhone has no path to the local
+stack.
 
 Mail sent by the API (password reset, verification) arrives in the Mailpit UI.
 
