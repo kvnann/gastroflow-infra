@@ -21,6 +21,9 @@ back_dir=../gastroflow-back
 [ -f "$back_dir/db/bootstrap/001_roles.sql" ] || fail "sibling repository gastroflow-back not found at $back_dir (clone it next to gastroflow-infra)"
 [ -f compose.yaml ] || fail "compose.yaml not found"
 [ -f .env ] || fail ".env not found (cp .env.example .env)"
+if [ "$with_app" -eq 1 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+  fail "NODE_AUTH_TOKEN is not set (GitHub token with read:packages, needed to build ../gastroflow-back)"
+fi
 
 if [ "$with_app" -eq 1 ]; then
   docker compose --profile app up -d --wait || fail "docker compose up failed"
@@ -39,7 +42,8 @@ pong=$(docker compose exec -T redis redis-cli ping) || fail "could not query red
 curl -fsS http://127.0.0.1:8025/ >/dev/null || fail "mailpit ui not reachable"
 
 ps_json=$(docker compose --profile app ps --format json) || fail "could not list containers"
-urls=$(echo "$ps_json" | grep -o '"URL":"[^"]*"' || true)
+# Ports the image only EXPOSEs (no host mapping) appear with an empty URL.
+urls=$(echo "$ps_json" | grep -o '"URL":"[^"]*"' | grep -v '"URL":""' || true)
 [ -n "$urls" ] || fail "no published ports found"
 if echo "$urls" | grep -v '"URL":"127.0.0.1"' >/dev/null; then
   fail "port bound to all interfaces: $(echo "$urls" | grep -v '"URL":"127.0.0.1"' | sort -u | tr '\n' ' ')"
@@ -51,6 +55,11 @@ if [ "$with_app" -eq 1 ]; then
     *'"status":"ok"'*) ;;
     *) fail "api /health/ready is not ok: $health" ;;
   esac
+
+  migrate_state=$(docker compose --profile app ps -a migrate --format '{{.State}}') || fail "could not inspect migrate"
+  [ "$migrate_state" = "exited" ] || fail "migrate state is '$migrate_state', expected exited"
+  migrate_exit=$(docker compose --profile app ps -a migrate --format '{{.ExitCode}}') || fail "could not inspect migrate"
+  [ "$migrate_exit" = "0" ] || fail "migrate exited with code $migrate_exit"
 fi
 
 echo "smoke: OK"

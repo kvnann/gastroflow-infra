@@ -33,6 +33,40 @@ volume is already initialised without roles: run `docker compose down -v` before
 Role passwords are applied only when the Postgres volume is created. After changing a
 `GF_*_PASSWORD` value in `.env`, reset with `docker compose down -v`.
 
+## Application profile (API, worker, migrations)
+
+The `app` profile builds `../gastroflow-back` into one image (`gastroflow-back:local`) and
+runs it as three services: `migrate` (runs once and exits), `api` and `worker`. `api` starts
+only after `migrate` finished successfully.
+
+Building the image installs private `@kvnann/*` packages from GitHub Packages, so export a
+GitHub token with the `read:packages` scope first. Compose passes it to the build as a build
+secret; it is not stored in the image.
+
+```sh
+export NODE_AUTH_TOKEN=<github token with read:packages>
+docker compose --profile app up -d --wait --build
+./scripts/smoke.sh --app      # also checks /health/ready and the migrate exit code
+```
+
+The API listens on http://127.0.0.1:3000 (readiness: `/health/ready`). The services run with
+`NODE_ENV=test` because `production` rejects the placeholder secrets and sets secure cookies
+(which break over plain http), and `development` needs a dev-only logging package that the
+production image does not contain.
+
+Seed the fictional development users (for example `mia@example.com`, password
+`gastroflow-dev-1`):
+
+```sh
+set -a; . ./.env; set +a
+docker compose --profile app run --rm --no-deps \
+  -e NODE_ENV=development \
+  -e "DATABASE_PLATFORM_URL=postgres://gastroflow_platform:${GF_PLATFORM_PASSWORD}@postgres:5432/gastroflow" \
+  api node dist/platform/seed-cli.js
+```
+
+Mail sent by the API (password reset, verification) arrives in the Mailpit UI.
+
 ## Ports
 
 All ports are bound to `127.0.0.1` only.
@@ -43,6 +77,7 @@ All ports are bound to `127.0.0.1` only.
 | Redis | 6379 |
 | Mailpit SMTP | 1025 |
 | Mailpit UI | 8025 (http://127.0.0.1:8025) |
+| API (profile `app`) | 3000 (http://127.0.0.1:3000) |
 
 Database `gastroflow`, roles `gastroflow_migrator`, `gastroflow_app` and
 `gastroflow_platform`.
