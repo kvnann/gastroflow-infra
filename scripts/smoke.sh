@@ -60,6 +60,13 @@ if [ "$with_app" -eq 1 ]; then
   [ "$migrate_state" = "exited" ] || fail "migrate state is '$migrate_state', expected exited"
   migrate_exit=$(docker compose --profile app ps -a migrate --format '{{.ExitCode}}') || fail "could not inspect migrate"
   [ "$migrate_exit" = "0" ] || fail "migrate exited with code $migrate_exit"
+
+  # The worker has no healthcheck, and the verification and reset mails go through it.
+  worker_state=$(docker compose --profile app ps worker --format '{{.State}}') || fail "could not inspect worker"
+  [ "$worker_state" = "running" ] || fail "worker state is '$worker_state', expected running"
+  worker_id=$(docker compose --profile app ps -q worker) || fail "could not inspect worker"
+  worker_restarts=$(docker inspect -f '{{.RestartCount}}' "$worker_id") || fail "could not inspect worker"
+  [ "$worker_restarts" = "0" ] || fail "worker restarted $worker_restarts times (crash loop)"
 fi
 
 echo "smoke: OK"
