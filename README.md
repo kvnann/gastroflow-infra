@@ -39,9 +39,11 @@ The `GF_*_PASSWORD` values are interpolated into connection URLs, so use letters
 
 Role passwords are applied only when the Postgres volume is created. After changing a
 `GF_*_PASSWORD` value in `.env`, either reset with `docker compose down -v` (deletes all data) or
-re-apply the roles to the running database and keep the data:
+re-apply the roles and keep the data. `up -d` first recreates the Postgres container so it sees the
+new values; the volume stays:
 
 ```sh
+docker compose up -d --wait
 docker compose exec -u postgres postgres /docker-entrypoint-initdb.d/01-roles.sh
 ```
 
@@ -55,6 +57,9 @@ docker compose up -d --wait
 cd ../gastroflow-back
 pnpm db:migrate && pnpm db:seed && pnpm dev
 ```
+
+Mail is sent by the queue worker; run `pnpm start:worker` in a second terminal (see the backend
+README).
 
 ## Application profile (API, worker, migrations)
 
