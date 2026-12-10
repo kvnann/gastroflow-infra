@@ -55,7 +55,10 @@ docker compose --profile app up -d --wait --build
 Add `--build` to `up` after pulling or changing `gastroflow-back`; without it Compose reuses
 the existing image and runs old code. `smoke.sh --app` always builds.
 
-The API listens on http://127.0.0.1:3000 (readiness: `/health/ready`). The services run with
+The API listens on port 3000 (readiness: `/health/ready`). Browser clients must call
+`http://localhost:3000`, not `127.0.0.1`: the refresh cookie is `SameSite=Strict`, and the web dev
+server (`http://localhost:5173`) and `127.0.0.1` count as different sites, so the session would be
+lost on every reload. Use `127.0.0.1` for curl and the smoke test. The services run with
 `NODE_ENV=test` because `production` rejects the placeholder secrets and sets secure cookies
 (which break over plain http), and `development` needs a dev-only logging package that the
 production image does not contain.
@@ -79,7 +82,7 @@ All ports are bound to `127.0.0.1` only.
 | Redis | 6379 |
 | Mailpit SMTP | 1025 |
 | Mailpit UI | 8025 (http://127.0.0.1:8025) |
-| API (profile `app`) | 3000 (http://127.0.0.1:3000) |
+| API (profile `app`) | 3000 (http://localhost:3000 in browsers) |
 
 Database `gastroflow`, roles `gastroflow_migrator`, `gastroflow_app` and
 `gastroflow_platform`.
