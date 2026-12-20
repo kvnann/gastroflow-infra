@@ -102,6 +102,14 @@ stack.
 
 Mail sent by the API (password reset, verification) arrives in the Mailpit UI.
 
+The `scheduler` service (profile `app`) builds `../gastroflow-scheduler` into
+`gastroflow-scheduler:local`. It is a Python worker that takes schedule generation jobs from
+Redis and has no published port; it uses the image health check and gets 90 seconds to finish a
+running solve on shutdown. The API and worker get the generation limits
+`SCHEDULE_TIME_LIMIT_SECONDS` (60) and `SCHEDULE_RUN_TIMEOUT_SECONDS` (600).
+`smoke.sh --app` also runs the backend's `schedule-smoke` script in the worker container, which
+adds a job and waits for the scheduler's completed event.
+
 ## Ports
 
 All ports are bound to `127.0.0.1` only.

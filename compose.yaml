@@ -20,6 +20,8 @@ x-back-env: &back-env
   WEB_APP_URL: ${WEB_APP_URL:?set WEB_APP_URL in .env}
   CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS in .env}
   TRUST_PROXY: "0"
+  SCHEDULE_TIME_LIMIT_SECONDS: "60"
+  SCHEDULE_RUN_TIMEOUT_SECONDS: "600"
 
 x-back: &back
   build: *back-build
@@ -126,6 +128,22 @@ services:
         condition: service_healthy
     healthcheck:
       disable: true
+
+  scheduler:
+    profiles: [app]
+    build:
+      context: ../gastroflow-scheduler
+    image: gastroflow-scheduler:local
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+      SOLVER_THREADS: "2"
+      LOG_LEVEL: INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Lets an in-flight solve finish before the container is killed.
+    stop_grace_period: 90s
 
 secrets:
   npm_token:

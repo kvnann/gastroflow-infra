@@ -19,6 +19,10 @@ done
 
 back_dir=../gastroflow-back
 [ -f "$back_dir/db/bootstrap/001_roles.sql" ] || fail "sibling repository gastroflow-back not found at $back_dir (clone it next to gastroflow-infra)"
+scheduler_dir=../gastroflow-scheduler
+if [ "$with_app" -eq 1 ]; then
+  [ -f "$scheduler_dir/Dockerfile" ] || fail "sibling repository gastroflow-scheduler not found at $scheduler_dir (clone it next to gastroflow-infra)"
+fi
 [ -f compose.yaml ] || fail "compose.yaml not found"
 [ -f .env ] || fail ".env not found (cp .env.example .env)"
 if [ "$with_app" -eq 1 ] && [ -z "${NODE_AUTH_TOKEN:-}" ]; then
@@ -67,6 +71,10 @@ if [ "$with_app" -eq 1 ]; then
   worker_id=$(docker compose --profile app ps -q worker) || fail "could not inspect worker"
   worker_restarts=$(docker inspect -f '{{.RestartCount}}' "$worker_id") || fail "could not inspect worker"
   [ "$worker_restarts" = "0" ] || fail "worker restarted $worker_restarts times (crash loop)"
+
+  # Node adds a job, the Python scheduler solves it, Node sees the completed event.
+  docker compose --profile app exec -T worker node dist/modules/schedule-runs/schedule-smoke.js \
+    || fail "schedule generation round trip failed"
 fi
 
 echo "smoke: OK"
