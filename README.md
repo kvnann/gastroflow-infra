@@ -110,6 +110,13 @@ running solve on shutdown. The API and worker get the generation limits
 `smoke.sh --app` also runs the backend's `schedule-smoke` script in the worker container, which
 adds a job and waits for the scheduler's completed event.
 
+MinIO provides S3-compatible object storage for payroll exports. The console is at
+http://localhost:9001 (login: `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` from `.env`) and the
+private bucket `gastroflow-exports` is created by the one-shot `minio-init` service (safe to
+re-run). The image is a pinned community mirror because `minio/minio` is no longer published. A
+host-run API uses `S3_ENDPOINT=http://localhost:9000` (no `S3_PUBLIC_ENDPOINT`), `S3_BUCKET=gastroflow-exports`,
+`S3_FORCE_PATH_STYLE=true` and the MinIO root credentials as `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`.
+
 ## Ports
 
 All ports are bound to `127.0.0.1` only.
@@ -118,6 +125,7 @@ All ports are bound to `127.0.0.1` only.
 |---|---|
 | PostgreSQL | 5432 |
 | Redis | 6379 |
+| MinIO S3 / console | 9000 / 9001 (http://localhost:9001) |
 | Mailpit SMTP | 1025 |
 | Mailpit UI | 8025 (http://127.0.0.1:8025) |
 | API (profile `app`) | 3000 (http://localhost:3000 in browsers) |

@@ -43,6 +43,10 @@ roles=$(docker compose exec -T postgres psql -U postgres -d gastroflow -Atc \
 pong=$(docker compose exec -T redis redis-cli ping) || fail "could not query redis"
 [ "$pong" = "PONG" ] || fail "redis not responding"
 
+curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null || fail "minio not live"
+docker compose exec -T minio sh -c 'mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc ls local/gastroflow-exports >/dev/null' \
+  || fail "minio bucket gastroflow-exports missing"
+
 curl -fsS http://127.0.0.1:8025/ >/dev/null || fail "mailpit ui not reachable"
 
 ps_json=$(docker compose --profile app ps --format json) || fail "could not list containers"
