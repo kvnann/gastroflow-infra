@@ -34,7 +34,8 @@ x-back-env: &back-env
 
 # The official minio/minio image is no longer published; this is a pinned community mirror of the
 # upstream server build (see Plan notes 5.2). The backend only speaks plain S3.
-x-minio-image: &minio-image coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
+# Tag RELEASE.2025-10-15T17-29-55Z, pinned by digest.
+x-minio-image: &minio-image coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
 
 x-back: &back
   build: *back-build
